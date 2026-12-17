@@ -14,6 +14,8 @@ import {
   ArrowRight,
   BarChart3,
   AlertCircle,
+  Tractor,
+  Store,
 } from 'lucide-react';
 import { customerAPI, productAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -22,6 +24,13 @@ import Layout from '../components/Layout';
 import Modal from '../components/Modal';
 import ProductImage from '../components/ProductImage';
 import AnalyticsChart from '../components/AnalyticsChart';
+
+const getProductSellerId = (product) => {
+  if (product.sellerId) return String(product.sellerId);
+  const raw = product.sellerType === 'farmer' ? product.farmerId : product.vendorId;
+  if (raw && typeof raw === 'object') return String(raw._id);
+  return raw ? String(raw) : '';
+};
 
 const CustomerDashboard = () => {
   const { user } = useAuth();
@@ -46,14 +55,15 @@ const CustomerDashboard = () => {
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [sourceFilter, setSourceFilter] = useState('all'); // all | farmer | vendor
 
   // Checkout Modal
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
 
-  // Single-vendor conflict modal
-  const [vendorConflictProduct, setVendorConflictProduct] = useState(null);
+  // Single-seller conflict modal
+  const [sellerConflictProduct, setSellerConflictProduct] = useState(null);
 
   useEffect(() => {
     fetchData();
@@ -85,8 +95,8 @@ const CustomerDashboard = () => {
   };
 
   const addToCart = (product) => {
-    if (cart.length > 0 && cart[0].product.vendorId !== product.vendorId) {
-      setVendorConflictProduct(product);
+    if (cart.length > 0 && getProductSellerId(cart[0].product) !== getProductSellerId(product)) {
+      setSellerConflictProduct(product);
       return;
     }
 
@@ -110,11 +120,11 @@ const CustomerDashboard = () => {
     }
   };
 
-  const replaceCartWithVendorProduct = () => {
-    if (!vendorConflictProduct) return;
-    setCart([{ product: vendorConflictProduct, quantity: 1 }]);
-    toast.success(`Started a fresh cart with ${vendorConflictProduct.name}`);
-    setVendorConflictProduct(null);
+  const replaceCartWithSellerProduct = () => {
+    if (!sellerConflictProduct) return;
+    setCart([{ product: sellerConflictProduct, quantity: 1 }]);
+    toast.success(`Started a fresh cart with ${sellerConflictProduct.name}`);
+    setSellerConflictProduct(null);
   };
 
   const updateCartQuantity = (productId, newQuantity) => {
@@ -147,7 +157,8 @@ const CustomerDashboard = () => {
 
     setPlacingOrder(true);
     const items = cart.map((item) => ({
-      vendorProductId: item.product._id,
+      productId: item.product._id,
+      sellerType: item.product.sellerType || 'vendor',
       quantity: item.quantity,
     }));
 
@@ -182,34 +193,43 @@ const CustomerDashboard = () => {
   const filterList = (list) => {
     const q = searchQuery.trim().toLowerCase();
     return list.filter((p) => {
+      const sellerType = p.sellerType || 'vendor';
+      const matchesSource = sourceFilter === 'all' || sellerType === sourceFilter;
       const matchesCat = categoryFilter === 'All' || p.category === categoryFilter;
       const matchesSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
         (p.category || '').toLowerCase().includes(q) ||
-        (p.locality || '').toLowerCase().includes(q);
-      return matchesCat && matchesSearch;
+        (p.locality || '').toLowerCase().includes(q) ||
+        (p.sellerName || '').toLowerCase().includes(q);
+      return matchesSource && matchesCat && matchesSearch;
     });
   };
 
-  const filteredLocal = useMemo(() => filterList(products), [products, searchQuery, categoryFilter]);
+  const filteredLocal = useMemo(
+    () => filterList(products),
+    [products, searchQuery, categoryFilter, sourceFilter]
+  );
   const filteredOther = useMemo(
     () => filterList(otherLocalityProducts),
-    [otherLocalityProducts, searchQuery, categoryFilter]
+    [otherLocalityProducts, searchQuery, categoryFilter, sourceFilter]
   );
 
   const stats = useMemo(() => {
     const totalSpent = analytics.reduce((s, a) => s + Number(a.totalSpent || 0), 0);
     const totalOrders = analytics.reduce((s, a) => s + Number(a.orderCount || 0), 0);
     const totalCartKg = cart.reduce((s, item) => s + item.quantity, 0);
-    return { totalSpent, totalOrders, totalCartKg };
-  }, [analytics, cart]);
+    const directFarmCount = allProducts.filter((p) => p.sellerType === 'farmer').length;
+    return { totalSpent, totalOrders, totalCartKg, directFarmCount };
+  }, [analytics, cart, allProducts]);
 
   const renderProductCard = (product, isLocal) => {
     const inCartItem = cart.find((c) => c.product._id === product._id);
+    const isFarmer = product.sellerType === 'farmer';
+
     return (
       <div
-        key={product._id}
+        key={`${product.sellerType || 'vendor'}-${product._id}`}
         className="border border-stone-200 rounded-2xl overflow-hidden bg-white hover:shadow-lg hover:border-emerald-300 transition flex flex-col"
       >
         <div className="relative">
@@ -220,11 +240,21 @@ const CustomerDashboard = () => {
             className="w-full h-48"
           />
           <span
-            className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border backdrop-blur-xs ${
-              isLocal
-                ? 'bg-emerald-100/95 text-emerald-800 border-emerald-200'
-                : 'bg-sky-100/95 text-sky-800 border-sky-200'
+            className={`absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border backdrop-blur-xs ${
+              isFarmer
+                ? 'bg-emerald-900/85 text-emerald-50 border-emerald-700'
+                : 'bg-amber-100/95 text-amber-900 border-amber-300'
             }`}
+          >
+            {isFarmer ? <Tractor className="w-3 h-3" /> : <Store className="w-3 h-3" />}
+            {isFarmer ? 'Direct from Farm' : 'Vendor Store'}
+          </span>
+
+          <span
+            className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide border backdrop-blur-xs ${isLocal
+              ? 'bg-emerald-100/95 text-emerald-800 border-emerald-200'
+              : 'bg-sky-100/95 text-sky-800 border-sky-200'
+              }`}
           >
             {isLocal ? 'Nearby' : product.locality}
           </span>
@@ -232,7 +262,14 @@ const CustomerDashboard = () => {
 
         <div className="p-5 flex-1 flex flex-col">
           <div className="flex items-start justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-stone-900">{product.name}</h3>
+            <div>
+              <h3 className="text-lg font-bold text-stone-900">{product.name}</h3>
+              {product.sellerName && (
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Sold by <span className="font-semibold text-stone-700">{product.sellerName}</span>
+                </p>
+              )}
+            </div>
             <span className="text-base font-extrabold text-emerald-700 whitespace-nowrap">
               ₹{product.pricePerUnit}
               <span className="text-xs font-medium text-stone-500">/kg</span>
@@ -287,7 +324,7 @@ const CustomerDashboard = () => {
             <button
               onClick={() => addToCart(product)}
               className={`w-full py-2.5 rounded-xl text-sm font-semibold text-white transition cursor-pointer ${
-                isLocal
+                isFarmer
                   ? 'bg-emerald-700 hover:bg-emerald-800'
                   : 'bg-sky-700 hover:bg-sky-800'
               }`}
@@ -321,7 +358,7 @@ const CustomerDashboard = () => {
               Fresh Marketplace
             </h1>
             <p className="text-sm text-stone-500 mt-1">
-              Discover fresh produce from verified local vendors and manage your cart.
+              Shop directly from local farmers and neighborhood vendors in one place.
             </p>
           </div>
           {cart.length > 0 && activeTab !== 'cart' && (
@@ -347,7 +384,9 @@ const CustomerDashboard = () => {
               </div>
             </div>
             <p className="text-2xl font-extrabold text-stone-900">{allProducts.length}</p>
-            <p className="text-xs text-stone-500 mt-1">{products.length} in your area</p>
+            <p className="text-xs text-stone-500 mt-1">
+              {stats.directFarmCount} direct from farms
+            </p>
           </div>
 
           <div className="bg-white rounded-2xl p-5 border border-stone-200/90 shadow-xs">
@@ -405,22 +444,20 @@ const CustomerDashboard = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2.5 rounded-t-xl text-sm font-semibold transition flex items-center gap-2 border-b-2 cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'border-emerald-700 text-emerald-800 bg-emerald-50/60'
-                    : 'border-transparent text-stone-500 hover:text-stone-800'
-                }`}
+                className={`px-4 py-2.5 rounded-t-xl text-sm font-semibold transition flex items-center gap-2 border-b-2 cursor-pointer ${activeTab === tab.id
+                  ? 'border-emerald-700 text-emerald-800 bg-emerald-50/60'
+                  : 'border-transparent text-stone-500 hover:text-stone-800'
+                  }`}
               >
                 {tab.label}
                 {typeof tab.count === 'number' && (
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full ${
-                      tab.id === 'cart' && tab.count > 0
-                        ? 'bg-amber-500 text-white'
-                        : activeTab === tab.id
+                    className={`text-xs px-2 py-0.5 rounded-full ${tab.id === 'cart' && tab.count > 0
+                      ? 'bg-amber-500 text-white'
+                      : activeTab === tab.id
                         ? 'bg-emerald-700 text-white'
                         : 'bg-stone-200 text-stone-700'
-                    }`}
+                      }`}
                   >
                     {tab.count}
                   </span>
@@ -436,29 +473,53 @@ const CustomerDashboard = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search produce or area..."
+                placeholder="Search crop, seller, area..."
                 className="w-full pl-9 pr-3.5 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
               />
             </div>
           )}
         </div>
 
-        {/* Category Filter */}
-        {activeTab === 'shop' && categories.length > 1 && (
-          <div className="flex flex-wrap gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setCategoryFilter(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                  categoryFilter === cat
-                    ? 'bg-stone-900 text-white border-stone-900'
-                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+        {/* Source & Category Filters */}
+        {activeTab === 'shop' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'all', label: 'All Sellers' },
+                { id: 'farmer', label: 'Direct from Farm' },
+                { id: 'vendor', label: 'Local Vendors' },
+              ].map((src) => (
+                <button
+                  key={src.id}
+                  onClick={() => setSourceFilter(src.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                    sourceFilter === src.id
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+                  }`}
+                >
+                  {src.label}
+                </button>
+              ))}
+            </div>
+
+            {categories.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                      categoryFilter === cat
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -472,7 +533,7 @@ const CustomerDashboard = () => {
                     Products in Your Locality
                   </h2>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Fresh inventory stocked by vendors closest to you
+                    Fresh produce from nearby farmers and local vendor stores
                   </p>
                 </div>
               </div>
@@ -484,8 +545,8 @@ const CustomerDashboard = () => {
                   </p>
                   <p className="text-xs text-stone-400 mt-1">
                     {filteredOther.length > 0
-                      ? 'Check products from nearby regions below.'
-                      : 'Vendors will list fresh stock soon.'}
+                      ? 'Check products from other regions below.'
+                      : 'Farmers and vendors will list fresh stock soon.'}
                   </p>
                 </div>
               ) : (
@@ -502,7 +563,7 @@ const CustomerDashboard = () => {
                     Products from Other Areas
                   </h2>
                   <p className="text-xs text-stone-500 mt-0.5">
-                    Available from neighboring regional vendors
+                    Available directly from regional farms and vendors
                   </p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -522,7 +583,7 @@ const CustomerDashboard = () => {
                 <ShoppingCart className="w-10 h-10 text-stone-300 mx-auto mb-3" />
                 <p className="text-stone-700 font-semibold">Your cart is empty</p>
                 <p className="text-xs text-stone-500 mt-1 mb-4">
-                  Explore local vendors to add fresh produce to your basket.
+                  Explore farms and local vendors to add fresh produce to your basket.
                 </p>
                 <button
                   onClick={() => setActiveTab('shop')}
@@ -546,9 +607,14 @@ const CustomerDashboard = () => {
                         className="w-20 h-20 rounded-xl shrink-0"
                       />
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-bold text-stone-900 truncate">
-                          {item.product.name}
-                        </h3>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-stone-900 truncate">
+                            {item.product.name}
+                          </h3>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                            {item.product.sellerType === 'farmer' ? 'Farm' : 'Vendor'}
+                          </span>
+                        </div>
                         <p className="text-xs text-stone-500 mt-0.5">
                           ₹{item.product.pricePerUnit}/kg • Max {item.product.quantity} kg
                         </p>
@@ -758,10 +824,10 @@ const CustomerDashboard = () => {
         </form>
       </Modal>
 
-      {/* Single-vendor guard modal */}
+      {/* Single-seller guard modal */}
       <Modal
-        isOpen={!!vendorConflictProduct}
-        onClose={() => setVendorConflictProduct(null)}
+        isOpen={!!sellerConflictProduct}
+        onClose={() => setSellerConflictProduct(null)}
         title="Start a New Cart?"
         maxWidth="max-w-md"
       >
@@ -769,20 +835,21 @@ const CustomerDashboard = () => {
           <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
             <p className="text-sm">
-              Your cart currently contains items from another vendor. Orders can only
-              be placed with one vendor at a time. Would you like to replace your cart
-              with <span className="font-bold">{vendorConflictProduct?.name}</span>?
+              Your cart currently contains items from another farmer or vendor. Orders
+              can only be placed with one seller at a time. Would you like to replace
+              your cart with{' '}
+              <span className="font-bold">{sellerConflictProduct?.name}</span>?
             </p>
           </div>
           <div className="flex justify-end gap-3">
             <button
-              onClick={() => setVendorConflictProduct(null)}
+              onClick={() => setSellerConflictProduct(null)}
               className="px-4 py-2 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100 transition cursor-pointer"
             >
               Keep Current Cart
             </button>
             <button
-              onClick={replaceCartWithVendorProduct}
+              onClick={replaceCartWithSellerProduct}
               className="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition cursor-pointer"
             >
               Replace Cart

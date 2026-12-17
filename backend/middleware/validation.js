@@ -129,9 +129,15 @@ const validateOrder = (req, res, next) => {
   }
 
   for (const item of items) {
-    if (!item.vendorProductId || !item.quantity || item.quantity <= 0) {
+    const productId = item.productId || item.vendorProductId;
+    if (!productId || !mongoose.Types.ObjectId.isValid(productId) || !item.quantity || Number(item.quantity) <= 0) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        message: 'Each item must have vendorProductId and valid quantity'
+        message: 'Each item must have a valid productId (or vendorProductId) and positive quantity'
+      });
+    }
+    if (item.sellerType && !['farmer', 'vendor'].includes(item.sellerType)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Invalid sellerType. Must be farmer or vendor'
       });
     }
   }

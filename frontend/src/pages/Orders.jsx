@@ -89,9 +89,11 @@ const Orders = () => {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl font-bold text-stone-900">My Orders</h1>
+            <h1 className="font-display text-3xl font-bold text-stone-900">
+              {user?.role === 'farmer' ? 'Sales & Orders' : 'My Orders'}
+            </h1>
             <p className="text-sm text-stone-500 mt-1">
-              Review transaction receipts, delivery destinations, and order items.
+              Review transaction receipts, buyer/delivery details, and line items.
             </p>
           </div>
           {user && (
@@ -110,8 +112,7 @@ const Orders = () => {
             <ShoppingBag className="w-12 h-12 text-stone-300 mx-auto mb-3" />
             <h2 className="text-lg font-bold text-stone-800">No orders yet</h2>
             <p className="text-sm text-stone-500 mt-1 mb-5">
-              Once you purchase produce on AgriConnect, your order receipts will appear
-              here.
+              Once transactions occur on AgriConnect, your order receipts will appear here.
             </p>
             {user && (
               <Link
@@ -137,26 +138,42 @@ const Orders = () => {
                     <button
                       key={order._id}
                       onClick={() => fetchOrderDetails(order._id)}
-                      className={`w-full text-left border rounded-xl p-4 transition cursor-pointer ${
-                        active
-                          ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-600/15'
-                          : 'border-stone-200 hover:border-emerald-300 hover:bg-stone-50'
-                      }`}
+                      className={`w-full text-left border rounded-xl p-4 transition cursor-pointer ${active
+                        ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-600/15'
+                        : 'border-stone-200 hover:border-emerald-300 hover:bg-stone-50'
+                        }`}
                     >
                       <div className="flex justify-between items-start mb-2">
                         <div>
-                          <p className="font-bold text-sm text-stone-900">
-                            Order #{order._id.slice(-6).toUpperCase()}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-sm text-stone-900">
+                              Order #{order._id.slice(-6).toUpperCase()}
+                            </p>
+                            {order.transactionType && (
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                                  order.transactionType === 'sale'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-stone-100 text-stone-600 border-stone-200'
+                                }`}
+                              >
+                                {order.transactionType}
+                              </span>
+                            )}
+                          </div>
                           <p className="flex items-center gap-1 text-xs text-stone-500 mt-0.5">
                             <Calendar className="w-3 h-3" />
                             {new Date(order.createdAt).toLocaleDateString()}
+                            {order.buyerName && (
+                              <span className="ml-1">
+                                • {order.buyerName} ({order.buyerRole})
+                              </span>
+                            )}
                           </p>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                            STATUS_STYLE[order.status] || 'bg-stone-100 text-stone-700'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${STATUS_STYLE[order.status] || 'bg-stone-100 text-stone-700'
+                            }`}
                         >
                           {getStatusIcon(order.status)}
                           {order.status}
@@ -204,6 +221,14 @@ const Orders = () => {
                         {new Date(orderDetails.order.createdAt).toLocaleString()}
                       </p>
                     </div>
+                    {orderDetails.order.userId?.name && (
+                      <div>
+                        <p className="text-xs text-stone-500">Buyer</p>
+                        <p className="font-semibold text-stone-800 mt-0.5">
+                          {orderDetails.order.userId.name} ({orderDetails.order.userId.role})
+                        </p>
+                      </div>
+                    )}
                     <div>
                       <p className="text-xs text-stone-500">Locality</p>
                       <p className="font-semibold text-stone-800 mt-0.5">
@@ -213,10 +238,9 @@ const Orders = () => {
                     <div>
                       <p className="text-xs text-stone-500">Status</p>
                       <span
-                        className={`inline-flex items-center gap-1 mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                          STATUS_STYLE[orderDetails.order.status] ||
+                        className={`inline-flex items-center gap-1 mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_STYLE[orderDetails.order.status] ||
                           'bg-stone-100 text-stone-700'
-                        }`}
+                          }`}
                       >
                         {getStatusIcon(orderDetails.order.status)}
                         {orderDetails.order.status}
@@ -247,10 +271,15 @@ const Orders = () => {
                               </div>
                               <div>
                                 <p className="font-semibold text-sm text-stone-900">
-                                  Item #{idx + 1}
+                                  {item.productName || `Item #${idx + 1}`}
                                 </p>
                                 <p className="text-xs text-stone-500">
                                   {item.quantity} kg × ₹{item.pricePerUnit}/kg
+                                  {item.sellerType && (
+                                    <span className="ml-1.5 uppercase text-[10px] font-semibold">
+                                      ({item.sellerType})
+                                    </span>
+                                  )}
                                 </p>
                               </div>
                             </div>

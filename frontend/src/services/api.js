@@ -81,9 +81,15 @@ export const productAPI = {
 
 // Order APIs
 export const orderAPI = {
-  getMyOrders: () => api.get('/order/user'),
-  getOrderDetails: (orderId) => api.get(`/order/${orderId}`),
+  getMyOrders: () => api.get('/order/orders'),
+  getOrderDetails: (orderId) => api.get(`/order/order/${orderId}`),
   getDashboard: () => api.get('/order/dashboard'),
+};
+
+// Payment APIs
+export const paymentAPI = {
+  getMyPayments: () => api.get('/payment/payment'),
+  getPaymentStatus: (orderId) => api.get(`/payment/paymentStatus/${orderId}`),
 };
 
 export default api;

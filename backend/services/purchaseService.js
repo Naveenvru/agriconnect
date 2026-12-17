@@ -22,7 +22,6 @@ class PurchaseService {
   static async createOrderTransaction(orderData) {
     const { userId, totalAmount, locality, address, items, sellerId } = orderData;
 
-    // Create order
     const order = new Order({
       userId,
       totalAmount,
@@ -31,12 +30,13 @@ class PurchaseService {
     });
     await order.save();
 
-    // Create order items
     const orderItems = [];
     for (const item of items) {
       const orderItem = await OrderItem.create({
         orderId: order._id,
         productId: item.productId,
+        productName: item.productName,
+        sellerType: item.sellerType,
         quantity: item.quantity,
         pricePerUnit: item.pricePerUnit,
         subTotal: item.subTotal,
@@ -46,7 +46,6 @@ class PurchaseService {
       orderItems.push(orderItem);
     }
 
-    // Create payment
     const payment = await Payment.create({
       orderId: order._id,
       from: userId,
@@ -59,18 +58,15 @@ class PurchaseService {
   }
 
   /**
-   * Handle vendor purchase from farmer
-   * TODO: Add database transactions for atomicity
+   * Handle vendor wholesale purchase from farmer
    */
   static async purchaseFromFarmer(vendorId, productId, quantity) {
-    // Validate inputs
     if (!quantity || quantity <= 0) {
       throw new AppError('Invalid quantity', HTTP_STATUS.BAD_REQUEST);
     }
 
-    // Fetch and validate farmer product
     const farmerProduct = await FarmerProduct.findById(productId);
-    
+
     if (!farmerProduct) {
       throw new AppError(MESSAGES.PRODUCT.NOT_FOUND, HTTP_STATUS.NOT_FOUND);
     }
@@ -82,7 +78,6 @@ class PurchaseService {
       );
     }
 
-    // Check for duplicate purchase
     const existingVendorProduct = await VendorProduct.findOne({
       vendorId,
       linkedFarmersProductId: productId
@@ -97,14 +92,12 @@ class PurchaseService {
 
     const totalAmount = quantity * farmerProduct.pricePerUnit;
 
-    // Step 1: Update farmer product stock FIRST (fail early if issue)
     await this.updateProductStock(farmerProduct, quantity);
 
     let vendorProduct;
     let transaction;
 
     try {
-      // Step 2: Create order transaction
       transaction = await this.createOrderTransaction({
         userId: vendorId,
         totalAmount,
@@ -112,6 +105,8 @@ class PurchaseService {
         address: farmerProduct.address,
         items: [{
           productId: farmerProduct._id,
+          productName: farmerProduct.name,
+          sellerType: 'farmer',
           quantity,
           pricePerUnit: farmerProduct.pricePerUnit,
           subTotal: totalAmount,
@@ -120,7 +115,6 @@ class PurchaseService {
         sellerId: farmerProduct.farmerId
       });
 
-      // Step 3: Create vendor product (last, after payment confirmed)
       vendorProduct = new VendorProduct({
         name: farmerProduct.name,
         pricePerUnit: farmerProduct.pricePerUnit,
@@ -131,16 +125,15 @@ class PurchaseService {
         vendorId,
         linkedFarmersProductId: productId,
         status: PRODUCT_STATUS.AVAILABLE,
-        imageUrl: farmerProduct.imageUrl // Copy image from farmer product
+        imageUrl: farmerProduct.imageUrl
       });
       await vendorProduct.save();
 
     } catch (error) {
-      // Rollback: Restore farmer product stock
       farmerProduct.quantity += quantity;
       farmerProduct.status = farmerProduct.quantity === 0 ? PRODUCT_STATUS.SOLD : PRODUCT_STATUS.PARTIAL;
       await farmerProduct.save();
-      
+
       throw new AppError(
         `Purchase failed: ${error.message}. Stock has been restored.`,
         HTTP_STATUS.INTERNAL_ERROR
@@ -151,8 +144,36 @@ class PurchaseService {
   }
 
   /**
-   * Handle customer purchase from vendor
-   * NOTE: Currently only supports single-vendor purchases
+   * Resolve a product from either VendorProduct or FarmerProduct
+   */
+  static async resolveCustomerProduct(item) {
+    const productId = item.productId || item.vendorProductId;
+
+    if (item.sellerType === 'farmer') {
+      const product = await FarmerProduct.findById(productId);
+      return product ? { product, sellerType: 'farmer', sellerId: product.farmerId } : null;
+    }
+
+    if (item.sellerType === 'vendor') {
+      const product = await VendorProduct.findById(productId);
+      return product ? { product, sellerType: 'vendor', sellerId: product.vendorId } : null;
+    }
+
+    const vendorProd = await VendorProduct.findById(productId);
+    if (vendorProd) {
+      return { product: vendorProd, sellerType: 'vendor', sellerId: vendorProd.vendorId };
+    }
+
+    const farmerProd = await FarmerProduct.findById(productId);
+    if (farmerProd) {
+      return { product: farmerProd, sellerType: 'farmer', sellerId: farmerProd.farmerId };
+    }
+
+    return null;
+  }
+
+  /**
+   * Handle customer purchase directly from Farmer or from Vendor
    */
   static async purchaseFromVendor(customerId, locality, address, items) {
     if (!items || items.length === 0) {
@@ -161,19 +182,20 @@ class PurchaseService {
 
     let totalAmount = 0;
     const orderItems = [];
-    const vendors = new Set();
+    const sellers = new Set();
     const productIdsInCurrentOrder = new Set();
 
-    // First pass: Validate all items and check for duplicates IN THIS ORDER
     for (const item of items) {
-      const product = await VendorProduct.findById(item.vendorProductId);
-      
-      if (!product) {
+      const resolved = await this.resolveCustomerProduct(item);
+
+      if (!resolved) {
         throw new AppError(
-          `Product not found: ${item.vendorProductId}`,
+          `Product not found: ${item.productId || item.vendorProductId}`,
           HTTP_STATUS.NOT_FOUND
         );
       }
+
+      const { product, sellerType, sellerId } = resolved;
 
       if (product.quantity < item.quantity) {
         throw new AppError(
@@ -182,7 +204,6 @@ class PurchaseService {
         );
       }
 
-      // Check for duplicate in CURRENT order (not all-time purchases)
       if (productIdsInCurrentOrder.has(product._id.toString())) {
         throw new AppError(
           `Duplicate product in order: ${product.name}. Please combine quantities.`,
@@ -191,43 +212,41 @@ class PurchaseService {
       }
       productIdsInCurrentOrder.add(product._id.toString());
 
-      // Track vendors
-      vendors.add(product.vendorId.toString());
-      
+      sellers.add(sellerId.toString());
+
       const subTotal = item.quantity * product.pricePerUnit;
       totalAmount += subTotal;
 
       orderItems.push({
         productId: product._id,
+        productName: product.name,
+        sellerType,
         quantity: item.quantity,
         pricePerUnit: product.pricePerUnit,
         subTotal,
-        sellerId: product.vendorId, // Store individual seller
-        product // Keep reference for later update
+        sellerId,
+        product
       });
     }
 
-    // Check if multi-vendor (not currently supported properly)
-    if (vendors.size > 1) {
+    if (sellers.size > 1) {
       throw new AppError(
-        'Multi-vendor purchases are not currently supported. Please place separate orders for each vendor.',
+        'Each order must contain items from a single farmer or vendor. Please place separate orders per seller.',
         HTTP_STATUS.BAD_REQUEST
       );
     }
 
-    const vendorId = orderItems[0].sellerId;
+    const sellerId = orderItems[0].sellerId;
 
-    // Create order transaction
     const transaction = await this.createOrderTransaction({
       userId: customerId,
       totalAmount,
       locality,
       address,
       items: orderItems,
-      sellerId: vendorId
+      sellerId
     });
 
-    // Update all product stocks
     for (const item of orderItems) {
       await this.updateProductStock(item.product, item.quantity);
     }
@@ -237,4 +256,3 @@ class PurchaseService {
 }
 
 module.exports = PurchaseService;
-

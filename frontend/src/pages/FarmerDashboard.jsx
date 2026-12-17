@@ -14,7 +14,7 @@ import {
   BarChart3,
   AlertTriangle,
 } from 'lucide-react';
-import { farmerAPI, getImageUrl } from '../services/api';
+import { farmerAPI, orderAPI, getImageUrl } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import Layout from '../components/Layout';
 import Modal from '../components/Modal';
@@ -41,6 +41,7 @@ const EMPTY_FORM = {
 const FarmerDashboard = () => {
   const [products, setProducts] = useState([]);
   const [analytics, setAnalytics] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,12 +67,14 @@ const FarmerDashboard = () => {
 
   const fetchDashboardData = async () => {
     try {
-      const [prodRes, analyticsRes] = await Promise.all([
+      const [prodRes, analyticsRes, ordersRes] = await Promise.all([
         farmerAPI.getMyProducts(),
         farmerAPI.getSalesAnalytics().catch(() => ({ data: { data: [] } })),
+        orderAPI.getMyOrders().catch(() => ({ data: { orders: [] } })),
       ]);
       setProducts(prodRes.data.product || []);
       setAnalytics(analyticsRes.data.data || []);
+      setTransactions(ordersRes.data.orders || []);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to load dashboard data');
     } finally {
@@ -265,7 +268,7 @@ const FarmerDashboard = () => {
             <p className="text-2xl font-extrabold text-stone-900">
               {stats.totalSold.toLocaleString()} kg
             </p>
-            <p className="text-xs text-stone-500 mt-1">Purchased by vendors</p>
+            <p className="text-xs text-stone-500 mt-1">Purchased by vendors &amp; buyers</p>
           </div>
 
           <div className="bg-white rounded-2xl p-5 border border-stone-200/90 shadow-xs">
@@ -294,7 +297,7 @@ const FarmerDashboard = () => {
               <div>
                 <h2 className="text-lg font-bold text-stone-900">Sales Analytics</h2>
                 <p className="text-xs text-stone-500">
-                  Date-wise revenue &amp; quantity sold to vendors
+                  Date-wise revenue &amp; quantity sold to vendors and direct customers
                 </p>
               </div>
             </div>
@@ -346,6 +349,74 @@ const FarmerDashboard = () => {
           </div>
         )}
 
+        {/* Recent Transactions (Vendor + Direct Customer Purchases) */}
+        {transactions.length > 0 && (
+          <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-6">
+            <div className="flex items-center justify-between gap-2 mb-5">
+              <div>
+                <h2 className="text-lg font-bold text-stone-900">Recent Transactions</h2>
+                <p className="text-xs text-stone-500">
+                  Orders from vendors and direct customer buyers
+                </p>
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {transactions.length} order{transactions.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            <div className="overflow-x-auto border border-stone-200 rounded-xl">
+              <table className="min-w-full text-sm">
+                <thead className="bg-stone-50 border-b border-stone-200">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-stone-500 uppercase">
+                      Order
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-stone-500 uppercase">
+                      Buyer
+                    </th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-stone-500 uppercase">
+                      Date
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-bold text-stone-500 uppercase">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {transactions.slice(0, 8).map((tx) => (
+                    <tr key={tx._id} className="hover:bg-stone-50/70">
+                      <td className="px-4 py-2.5 font-mono text-xs font-semibold text-stone-700">
+                        #{tx._id.slice(-6).toUpperCase()}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className="font-medium text-stone-800">
+                          {tx.buyerName || 'Marketplace Buyer'}
+                        </span>
+                        {tx.buyerRole && (
+                          <span
+                            className={`ml-2 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                              tx.buyerRole === 'vendor'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}
+                          >
+                            {tx.buyerRole}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-stone-600">
+                        {new Date(tx.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-bold text-emerald-700">
+                        ₹{Number(tx.totalAmount).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* Products List */}
         <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
@@ -375,11 +446,10 @@ const FarmerDashboard = () => {
                   <button
                     key={status}
                     onClick={() => setStatusFilter(status)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition cursor-pointer ${
-                      statusFilter === status
-                        ? 'bg-white text-stone-900 shadow-xs'
-                        : 'text-stone-500 hover:text-stone-800'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition cursor-pointer ${statusFilter === status
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-500 hover:text-stone-800'
+                      }`}
                   >
                     {status}
                   </button>
@@ -426,9 +496,8 @@ const FarmerDashboard = () => {
                       className="w-full h-48"
                     />
                     <span
-                      className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border backdrop-blur-xs ${
-                        STATUS_BADGES[product.status] || 'bg-stone-100 text-stone-700'
-                      }`}
+                      className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border backdrop-blur-xs ${STATUS_BADGES[product.status] || 'bg-stone-100 text-stone-700'
+                        }`}
                     >
                       {product.status}
                     </span>
@@ -540,11 +609,10 @@ const FarmerDashboard = () => {
                     type="button"
                     key={cat}
                     onClick={() => setFormData((prev) => ({ ...prev, category: cat }))}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition cursor-pointer ${
-                      formData.category === cat
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-                    }`}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition cursor-pointer ${formData.category === cat
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
+                      }`}
                   >
                     {cat}
                   </button>
@@ -674,8 +742,8 @@ const FarmerDashboard = () => {
               {submitting
                 ? 'Saving...'
                 : editingProduct
-                ? 'Update Listing'
-                : 'Publish Listing'}
+                  ? 'Update Listing'
+                  : 'Publish Listing'}
             </button>
           </div>
         </form>

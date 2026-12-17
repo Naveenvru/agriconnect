@@ -9,6 +9,7 @@ import {
   MapPin,
   ShieldCheck,
   CheckCircle2,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -73,19 +74,19 @@ const Home = () => {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-800/70 border border-emerald-600/40 text-emerald-200 text-xs font-semibold tracking-wide uppercase">
                 <Sprout className="w-3.5 h-3.5 text-emerald-300" />
-                Transparent Local Supply Chain
+                Direct Farm-to-Buyer &amp; Vendor Supply Chain
               </div>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1]">
-                Fresh harvest from{' '}
-                <span className="text-amber-300">local farms</span> straight to
-                neighborhood kitchens.
+                Buy fresh{' '}
+                <span className="text-amber-300">direct from local farms</span>{' '}
+                or neighborhood vendors.
               </h1>
 
               <p className="text-lg text-emerald-100/85 max-w-2xl leading-relaxed">
-                AgriConnect bridges farmers, regional vendors, and everyday
-                customers in one unified marketplace — with real-time stock
-                tracking, locality discovery, and live sales analytics.
+                AgriConnect lets farmers sell harvests directly to buyers and
+                wholesale vendors in one unified marketplace — with instant stock
+                updates, locality discovery, and live transaction tracking.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -119,28 +120,28 @@ const Home = () => {
               <div className="flex flex-wrap items-center gap-6 pt-4 text-xs font-medium text-emerald-200/90">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  Direct Farm Listings
+                  Direct Farmer-to-Buyer Orders
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  Locality-First Discovery
+                  Vendor Wholesale Sourcing
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  Live Revenue Analytics
+                  Unified Farmer Transactions &amp; Analytics
                 </span>
               </div>
             </div>
 
-            {/* Supply Chain Flow Card */}
+            {/* Dual Marketplace Flow Card */}
             <div className="lg:col-span-5">
               <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 space-y-4 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-200">
-                    3-Tier Marketplace Flow
+                    How AgriConnect Connects
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-xs font-semibold">
-                    Live Ecosystem
+                    Direct + Retail
                   </span>
                 </div>
 
@@ -150,9 +151,23 @@ const Home = () => {
                       <Tractor className="w-5 h-5" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-bold text-sm text-white">1. Farmer Harvests</p>
+                      <p className="font-bold text-sm text-white">1. Farmer Lists Crop</p>
                       <p className="text-xs text-emerald-100/75">
-                        Uploads crop photos, pricing per kg &amp; available stock
+                        Instantly visible to both Customers &amp; regional Vendors
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/25">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-400/25 text-emerald-200 flex items-center justify-center shrink-0">
+                      <Zap className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-bold text-sm text-white">
+                        2a. Direct Farmer → Customer
+                      </p>
+                      <p className="text-xs text-emerald-100/80">
+                        Buyers purchase farm-fresh produce directly with instant Farmer payout tracking
                       </p>
                     </div>
                   </div>
@@ -162,9 +177,11 @@ const Home = () => {
                       <Store className="w-5 h-5" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-bold text-sm text-white">2. Vendor Sources</p>
+                      <p className="font-bold text-sm text-white">
+                        2b. Farmer → Vendor → Customer
+                      </p>
                       <p className="text-xs text-emerald-100/75">
-                        Purchases wholesale lots &amp; manages local storefront inventory
+                        Vendors source wholesale lots from farmers &amp; stock local stores
                       </p>
                     </div>
                   </div>
@@ -174,9 +191,9 @@ const Home = () => {
                       <ShoppingBasket className="w-5 h-5" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-bold text-sm text-white">3. Customer Orders</p>
+                      <p className="font-bold text-sm text-white">3. Track Every Order</p>
                       <p className="text-xs text-emerald-100/75">
-                        Browses nearby fresh produce, builds cart &amp; tracks orders
+                        Live stock updates, sales receipts &amp; analytics across all roles
                       </p>
                     </div>
                   </div>
@@ -194,8 +211,8 @@ const Home = () => {
             Built for every link in the chain
           </h2>
           <p className="text-stone-600">
-            Dedicated dashboards and tools tailored to how farmers, vendors, and
-            households actually buy and sell fresh produce.
+            Dedicated dashboards and tools tailored for direct farm-to-buyer orders
+            and local vendor storefronts.
           </p>
         </div>
 
@@ -206,8 +223,8 @@ const Home = () => {
             </div>
             <h3 className="text-xl font-bold text-stone-900 mb-2">For Farmers</h3>
             <p className="text-sm text-stone-600 leading-relaxed mb-5">
-              List harvests with photos, control pricing per kg, monitor partial
-              or sold-out statuses, and inspect daily revenue trends.
+              Sell directly to customers and wholesale vendors from one listing,
+              with unified order tracking and daily revenue charts.
             </p>
             <ul className="space-y-2 text-xs font-medium text-stone-700">
               <li className="flex items-center gap-2">
@@ -216,11 +233,11 @@ const Home = () => {
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Real-time stock &amp; status updates
+                Receives both Vendor &amp; direct Buyer orders
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Visual sales &amp; revenue charts
+                Live sales analytics &amp; transaction log
               </li>
             </ul>
           </div>
@@ -231,8 +248,8 @@ const Home = () => {
             </div>
             <h3 className="text-xl font-bold text-stone-900 mb-2">For Vendors</h3>
             <p className="text-sm text-stone-600 leading-relaxed mb-5">
-              Source directly from verified local farms, track your stock
-              inventory, and compare purchase costs against customer sales.
+              Source directly from verified local farms, track your storefront
+              inventory, and compare wholesale spend against customer sales.
             </p>
             <ul className="space-y-2 text-xs font-medium text-stone-700">
               <li className="flex items-center gap-2">
@@ -256,13 +273,13 @@ const Home = () => {
             </div>
             <h3 className="text-xl font-bold text-stone-900 mb-2">For Customers</h3>
             <p className="text-sm text-stone-600 leading-relaxed mb-5">
-              Shop fresh produce prioritized by your locality, manage your cart
-              effortlessly, and review complete order receipts anytime.
+              Shop fresh produce directly from nearby farms or trusted local
+              vendors, filter by source, and track every order receipt.
             </p>
             <ul className="space-y-2 text-xs font-medium text-stone-700">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-sky-600" />
-                Locality-smart fresh produce feed
+                Direct-from-Farm &amp; Vendor filter pills
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-sky-600" />
@@ -287,7 +304,7 @@ const Home = () => {
             <div>
               <h4 className="font-bold text-stone-900 text-sm">Locality Matching</h4>
               <p className="text-xs text-stone-500 mt-1">
-                Prioritizes nearby vendors for fresher produce and shorter transit.
+                Prioritizes nearby farms and vendors for fresher produce and shorter transit.
               </p>
             </div>
           </div>

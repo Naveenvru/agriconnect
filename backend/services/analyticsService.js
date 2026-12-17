@@ -10,19 +10,17 @@ const getAnalyticsByDateGroup = async (Model, matchConditions, sumFields) => {
     { $match: matchConditions }
   ];
 
-  // Add lookup if specified
   if (sumFields.lookup) {
     pipeline.push({
       $lookup: sumFields.lookup
     });
     pipeline.push({ $unwind: `$${sumFields.lookup.as}` });
-    
+
     if (sumFields.nestedMatch) {
       pipeline.push({ $match: sumFields.nestedMatch });
     }
   }
 
-  // Group by date
   pipeline.push({
     $group: {
       _id: {
@@ -34,7 +32,6 @@ const getAnalyticsByDateGroup = async (Model, matchConditions, sumFields) => {
     }
   });
 
-  // Sort by date descending
   pipeline.push({
     $sort: { '_id.year': -1, '_id.month': -1, '_id.day': -1 }
   });
@@ -42,50 +39,35 @@ const getAnalyticsByDateGroup = async (Model, matchConditions, sumFields) => {
   return await Model.aggregate(pipeline);
 };
 
+/**
+ * Includes both Vendor wholesale purchases and direct Customer purchases from this Farmer
+ */
 const getFarmerSalesAnalytics = async (farmerId) => {
-  // Convert to ObjectId if string
-  const farmerObjectId = typeof farmerId === 'string' 
-    ? new mongoose.Types.ObjectId(farmerId) 
+  const farmerObjectId = typeof farmerId === 'string'
+    ? new mongoose.Types.ObjectId(farmerId)
     : farmerId;
 
   return await getAnalyticsByDateGroup(
-    VendorProduct,
-    {},
+    OrderItem,
+    { sellerId: farmerObjectId },
     {
-      lookup: {
-        from: 'farmerproducts',
-        localField: 'linkedFarmersProductId',
-        foreignField: '_id',
-        as: 'FarmerProduct'
-      },
-      nestedMatch: { 'FarmerProduct.farmerId': farmerObjectId },
-      dateField: '$FarmerProduct.createdAt',
       aggregations: {
         totalQuantity: { $sum: '$quantity' },
-        totalRevenue: { $sum: { $multiply: ['$pricePerUnit', '$quantity'] } }
+        totalRevenue: { $sum: '$subTotal' }
       }
     }
   );
 };
 
 const getVendorSalesAnalytics = async (vendorId) => {
-  // Convert to ObjectId if string
-  const vendorObjectId = typeof vendorId === 'string' 
-    ? new mongoose.Types.ObjectId(vendorId) 
+  const vendorObjectId = typeof vendorId === 'string'
+    ? new mongoose.Types.ObjectId(vendorId)
     : vendorId;
 
   return await getAnalyticsByDateGroup(
     OrderItem,
-    {},
+    { sellerId: vendorObjectId },
     {
-      lookup: {
-        from: 'vendorproducts',
-        localField: 'productId',
-        foreignField: '_id',
-        as: 'VendorProduct'
-      },
-      nestedMatch: { 'VendorProduct.vendorId': vendorObjectId },
-      dateField: '$VendorProduct.createdAt',
       aggregations: {
         totalQuantitySold: { $sum: '$quantity' },
         totalRevenue: { $sum: '$subTotal' }
@@ -95,9 +77,8 @@ const getVendorSalesAnalytics = async (vendorId) => {
 };
 
 const getVendorExpenditureAnalytics = async (vendorId) => {
-  // Convert to ObjectId if string
-  const vendorObjectId = typeof vendorId === 'string' 
-    ? new mongoose.Types.ObjectId(vendorId) 
+  const vendorObjectId = typeof vendorId === 'string'
+    ? new mongoose.Types.ObjectId(vendorId)
     : vendorId;
 
   return await getAnalyticsByDateGroup(
@@ -113,9 +94,8 @@ const getVendorExpenditureAnalytics = async (vendorId) => {
 };
 
 const getCustomerExpenditureAnalytics = async (customerId) => {
-  // Convert to ObjectId if string
-  const customerObjectId = typeof customerId === 'string' 
-    ? new mongoose.Types.ObjectId(customerId) 
+  const customerObjectId = typeof customerId === 'string'
+    ? new mongoose.Types.ObjectId(customerId)
     : customerId;
 
   return await getAnalyticsByDateGroup(
@@ -136,4 +116,3 @@ module.exports = {
   getVendorExpenditureAnalytics,
   getCustomerExpenditureAnalytics
 };
-
