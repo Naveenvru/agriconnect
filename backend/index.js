@@ -43,6 +43,8 @@ const parseAllowedOrigins = () => {
 };
 
 const allowedOrigins = parseAllowedOrigins();
+const isDevelopment = process.env.NODE_ENV !== 'production';
+const localOriginRegex = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 app.use(
   cors({
@@ -51,7 +53,11 @@ app.use(
       if (!origin) return callback(null, true);
 
       const normalized = origin.replace(/\/+$/, '');
-      if (allowedOrigins.length === 0 || allowedOrigins.includes(normalized)) {
+      if (
+        allowedOrigins.length === 0 ||
+        allowedOrigins.includes(normalized) ||
+        (isDevelopment && localOriginRegex.test(normalized))
+      ) {
         return callback(null, true);
       }
 
