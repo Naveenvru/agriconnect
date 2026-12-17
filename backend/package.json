@@ -13,13 +13,13 @@
   "license": "ISC",
   "description": "AgriConnect REST API backend",
   "dependencies": {
-    "bcryptjs": "^3.0.2",
-    "cors": "^2.8.5",
-    "dotenv": "^17.2.3",
-    "express": "^4.21.2",
-    "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.20.1",
-    "multer": "^2.0.2",
-    "nodemon": "^3.1.11"
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.24.15",
+    "multer": "^2.5.0",
+    "nodemon": "3.1.11"
   }
 }
