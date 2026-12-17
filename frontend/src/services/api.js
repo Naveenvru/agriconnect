@@ -1,6 +1,17 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:5000/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
+
+export const getImageUrl = (imageUrl) => {
+  if (!imageUrl) return null;
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+    return imageUrl;
+  }
+  return `${BACKEND_ORIGIN}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -18,9 +29,7 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Auth APIs
@@ -32,18 +41,18 @@ export const authAPI = {
 // Farmer APIs
 export const farmerAPI = {
   createProduct: (data) => {
-    // Check if data is FormData for file uploads
-    const config = data instanceof FormData 
-      ? { headers: { 'Content-Type': 'multipart/form-data' } }
-      : {};
+    const config =
+      data instanceof FormData
+        ? { headers: { 'Content-Type': 'multipart/form-data' } }
+        : {};
     return api.post('/farmer/product', data, config);
   },
   getMyProducts: () => api.get('/farmer/products'),
   updateProduct: (productId, data) => {
-    // Check if data is FormData for file uploads
-    const config = data instanceof FormData 
-      ? { headers: { 'Content-Type': 'multipart/form-data' } }
-      : {};
+    const config =
+      data instanceof FormData
+        ? { headers: { 'Content-Type': 'multipart/form-data' } }
+        : {};
     return api.put(`/farmer/updateProduct/${productId}`, data, config);
   },
   deleteProduct: (productId) => api.delete(`/farmer/deleteProduct/${productId}`),
@@ -52,7 +61,8 @@ export const farmerAPI = {
 
 // Vendor APIs
 export const vendorAPI = {
-  purchaseFromFarmer: (productId, quantity) => api.post(`/vendor/purchase/${productId}`, { quantity }),
+  purchaseFromFarmer: (productId, quantity) =>
+    api.post(`/vendor/purchase/${productId}`, { quantity }),
   getMyProducts: () => api.get('/vendor/products'),
   getSalesAnalytics: () => api.get('/vendor/salesAnalytics'),
   getExpenditureAnalytics: () => api.get('/vendor/expenditureAnalytics'),
@@ -77,4 +87,3 @@ export const orderAPI = {
 };
 
 export default api;
-

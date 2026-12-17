@@ -1,12 +1,35 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ShoppingBag,
+  MapPin,
+  Calendar,
+  Package,
+  ArrowRight,
+  Clock,
+  CheckCircle2,
+  Truck,
+} from 'lucide-react';
 import { orderAPI } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
 import Layout from '../components/Layout';
+
+const STATUS_STYLE = {
+  Pending: 'bg-amber-100 text-amber-800 border-amber-200',
+  Confirmed: 'bg-sky-100 text-sky-800 border-sky-200',
+  Delivered: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+};
 
 const Orders = () => {
   const [orders, setOrders] = useState([]);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderDetails, setOrderDetails] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+
+  const { user } = useAuth();
+  const toast = useToast();
 
   useEffect(() => {
     fetchOrders();
@@ -15,29 +38,47 @@ const Orders = () => {
   const fetchOrders = async () => {
     try {
       const response = await orderAPI.getMyOrders();
-      setOrders(response.data.orders || []);
-      setLoading(false);
+      const fetched = response.data.orders || [];
+      setOrders(fetched);
+      if (fetched.length > 0) {
+        fetchOrderDetails(fetched[0]._id);
+      }
     } catch (error) {
-      console.error('Error fetching orders:', error);
+      if (error.response?.status === 404) {
+        setOrders([]);
+      } else {
+        toast.error(error.response?.data?.message || 'Error fetching orders');
+      }
+    } finally {
       setLoading(false);
     }
   };
 
   const fetchOrderDetails = async (orderId) => {
+    setDetailsLoading(true);
     try {
       const response = await orderAPI.getOrderDetails(orderId);
       setOrderDetails(response.data);
       setSelectedOrder(orderId);
     } catch (error) {
-      console.error('Error fetching order details:', error);
+      toast.error(error.response?.data?.message || 'Could not load order details');
+    } finally {
+      setDetailsLoading(false);
     }
+  };
+
+  const getStatusIcon = (status) => {
+    if (status === 'Delivered') return <CheckCircle2 className="w-3.5 h-3.5" />;
+    if (status === 'Confirmed') return <Truck className="w-3.5 h-3.5" />;
+    return <Clock className="w-3.5 h-3.5" />;
   };
 
   if (loading) {
     return (
       <Layout>
-        <div className="flex justify-center items-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+        <div className="flex flex-col justify-center items-center h-72 gap-3">
+          <div className="animate-spin rounded-full h-10 w-10 border-2 border-emerald-700 border-t-transparent" />
+          <p className="text-sm text-stone-500 font-medium">Loading order history...</p>
         </div>
       </Layout>
     );
@@ -45,110 +86,190 @@ const Orders = () => {
 
   return (
     <Layout>
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-3xl font-bold text-gray-800 mb-8">My Orders</h1>
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="font-display text-3xl font-bold text-stone-900">My Orders</h1>
+            <p className="text-sm text-stone-500 mt-1">
+              Review transaction receipts, delivery destinations, and order items.
+            </p>
+          </div>
+          {user && (
+            <Link
+              to={`/${user.role}`}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              Back to Dashboard
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
+        </div>
 
         {orders.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-lg p-8">
-            <p className="text-gray-500 text-center">No orders yet.</p>
+          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs p-14 text-center">
+            <ShoppingBag className="w-12 h-12 text-stone-300 mx-auto mb-3" />
+            <h2 className="text-lg font-bold text-stone-800">No orders yet</h2>
+            <p className="text-sm text-stone-500 mt-1 mb-5">
+              Once you purchase produce on AgriConnect, your order receipts will appear
+              here.
+            </p>
+            {user && (
+              <Link
+                to={`/${user.role}`}
+                className="inline-flex items-center gap-2 bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-emerald-800 transition"
+              >
+                Explore Marketplace
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Orders List */}
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <h2 className="text-xl font-bold mb-4">Order History</h2>
-              <div className="space-y-4">
-                {orders.map((order) => (
-                  <div
-                    key={order._id}
-                    onClick={() => fetchOrderDetails(order._id)}
-                    className={`border rounded-lg p-4 cursor-pointer transition ${
-                      selectedOrder === order._id
-                        ? 'border-green-600 bg-green-50'
-                        : 'border-gray-200 hover:border-green-400'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <p className="font-semibold text-gray-800">Order #{order._id.slice(-6)}</p>
-                        <p className="text-sm text-gray-600">
-                          {new Date(order.createdAt).toLocaleDateString()}
-                        </p>
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-stone-200 shadow-xs p-5">
+              <h2 className="text-base font-bold text-stone-900 mb-4">
+                Order History ({orders.length})
+              </h2>
+              <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                {orders.map((order) => {
+                  const active = selectedOrder === order._id;
+                  return (
+                    <button
+                      key={order._id}
+                      onClick={() => fetchOrderDetails(order._id)}
+                      className={`w-full text-left border rounded-xl p-4 transition cursor-pointer ${
+                        active
+                          ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-600/15'
+                          : 'border-stone-200 hover:border-emerald-300 hover:bg-stone-50'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <p className="font-bold text-sm text-stone-900">
+                            Order #{order._id.slice(-6).toUpperCase()}
+                          </p>
+                          <p className="flex items-center gap-1 text-xs text-stone-500 mt-0.5">
+                            <Calendar className="w-3 h-3" />
+                            {new Date(order.createdAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            STATUS_STYLE[order.status] || 'bg-stone-100 text-stone-700'
+                          }`}
+                        >
+                          {getStatusIcon(order.status)}
+                          {order.status}
+                        </span>
                       </div>
-                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                        order.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' :
-                        order.status === 'Confirmed' ? 'bg-blue-100 text-blue-800' :
-                        'bg-green-100 text-green-800'
-                      }`}>
-                        {order.status}
-                      </span>
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      <p><span className="font-medium">Total:</span> ₹{order.totalAmount}</p>
-                      <p><span className="font-medium">Locality:</span> {order.locality}</p>
-                    </div>
-                  </div>
-                ))}
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-stone-200/70">
+                        <span className="flex items-center gap-1 text-stone-500">
+                          <MapPin className="w-3 h-3" />
+                          {order.locality}
+                        </span>
+                        <span className="font-extrabold text-sm text-emerald-700">
+                          ₹{Number(order.totalAmount).toLocaleString()}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {/* Order Details */}
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <h2 className="text-xl font-bold mb-4">Order Details</h2>
-              {!orderDetails ? (
-                <p className="text-gray-500 text-center py-8">
-                  Select an order to view details
-                </p>
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-xs p-6">
+              <h2 className="text-base font-bold text-stone-900 mb-4">Order Receipt</h2>
+
+              {detailsLoading ? (
+                <div className="flex justify-center py-12">
+                  <div className="animate-spin rounded-full h-8 w-8 border-2 border-emerald-700 border-t-transparent" />
+                </div>
+              ) : !orderDetails ? (
+                <div className="text-center py-12 text-stone-500 text-sm">
+                  Select an order on the left to inspect its details.
+                </div>
               ) : (
-                <div>
-                  <div className="mb-6 pb-6 border-b">
-                    <h3 className="font-semibold text-lg mb-2">Order Information</h3>
-                    <div className="space-y-2 text-sm text-gray-600">
-                      <p><span className="font-medium">Order ID:</span> {orderDetails.order._id}</p>
-                      <p><span className="font-medium">Date:</span> {new Date(orderDetails.order.createdAt).toLocaleString()}</p>
-                      <p><span className="font-medium">Status:</span> 
-                        <span className={`ml-2 px-2 py-1 rounded-full text-xs ${
-                          orderDetails.order.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' :
-                          orderDetails.order.status === 'Confirmed' ? 'bg-blue-100 text-blue-800' :
-                          'bg-green-100 text-green-800'
-                        }`}>
-                          {orderDetails.order.status}
-                        </span>
+                <div className="space-y-6">
+                  <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-xs text-stone-500">Order Reference</p>
+                      <p className="font-mono text-xs font-bold text-stone-800 mt-0.5">
+                        {orderDetails.order._id}
                       </p>
-                      <p><span className="font-medium">Locality:</span> {orderDetails.order.locality}</p>
-                      <p><span className="font-medium">Address:</span> {orderDetails.order.address}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-stone-500">Placed On</p>
+                      <p className="font-semibold text-stone-800 mt-0.5">
+                        {new Date(orderDetails.order.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-stone-500">Locality</p>
+                      <p className="font-semibold text-stone-800 mt-0.5">
+                        {orderDetails.order.locality}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-stone-500">Status</p>
+                      <span
+                        className={`inline-flex items-center gap-1 mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                          STATUS_STYLE[orderDetails.order.status] ||
+                          'bg-stone-100 text-stone-700'
+                        }`}
+                      >
+                        {getStatusIcon(orderDetails.order.status)}
+                        {orderDetails.order.status}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className="text-xs text-stone-500">Delivery / Pickup Address</p>
+                      <p className="font-medium text-stone-800 mt-0.5">
+                        {orderDetails.order.address}
+                      </p>
                     </div>
                   </div>
 
                   <div>
-                    <h3 className="font-semibold text-lg mb-4">Items</h3>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-3">
+                      Line Items
+                    </h3>
                     {orderDetails.items && orderDetails.items.length > 0 ? (
-                      <div className="space-y-3">
-                        {orderDetails.items.map((item, index) => (
-                          <div key={index} className="border border-gray-200 rounded-lg p-3">
-                            <div className="flex justify-between items-start">
-                              <div className="text-sm">
-                                <p className="font-medium text-gray-800">Item #{index + 1}</p>
-                                <p className="text-gray-600">Quantity: {item.quantity} kg</p>
-                                <p className="text-gray-600">Price: ₹{item.pricePerUnit}/kg</p>
+                      <div className="space-y-2.5">
+                        {orderDetails.items.map((item, idx) => (
+                          <div
+                            key={item._id || idx}
+                            className="flex items-center justify-between border border-stone-200 rounded-xl p-3.5"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                                <Package className="w-4 h-4" />
                               </div>
-                              <p className="font-semibold text-green-600">₹{item.subTotal}</p>
+                              <div>
+                                <p className="font-semibold text-sm text-stone-900">
+                                  Item #{idx + 1}
+                                </p>
+                                <p className="text-xs text-stone-500">
+                                  {item.quantity} kg × ₹{item.pricePerUnit}/kg
+                                </p>
+                              </div>
                             </div>
+                            <p className="font-bold text-emerald-700">
+                              ₹{Number(item.subTotal).toLocaleString()}
+                            </p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-gray-500 text-sm">No items found</p>
+                      <p className="text-stone-500 text-sm">No line items recorded.</p>
                     )}
                   </div>
 
-                  <div className="mt-6 pt-6 border-t">
-                    <div className="flex justify-between items-center">
-                      <span className="text-lg font-semibold">Total Amount:</span>
-                      <span className="text-2xl font-bold text-green-600">
-                        ₹{orderDetails.order.totalAmount}
-                      </span>
-                    </div>
+                  <div className="pt-4 border-t border-stone-200 flex items-center justify-between">
+                    <span className="text-sm font-bold text-stone-700">Total Amount</span>
+                    <span className="text-2xl font-extrabold text-emerald-700">
+                      ₹{Number(orderDetails.order.totalAmount).toLocaleString()}
+                    </span>
                   </div>
                 </div>
               )}
@@ -161,4 +282,3 @@ const Orders = () => {
 };
 
 export default Orders;
-

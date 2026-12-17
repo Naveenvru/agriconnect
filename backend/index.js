@@ -2,6 +2,7 @@ const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 
 // Route imports
@@ -19,14 +20,49 @@ dotenv.config();
 // Create Express app
 const app = express();
 
-// Connect to database
-connectDB();
-
 // Configuration
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
+const HOST = '0.0.0.0';
 
-// Middleware
-app.use(cors());
+// Parse allowed CORS origins from CORS_ORIGIN / FRONTEND_URL (comma-separated)
+const parseAllowedOrigins = () => {
+  const raw = [process.env.CORS_ORIGIN, process.env.FRONTEND_URL]
+    .filter(Boolean)
+    .join(',');
+
+  const configured = raw
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  if (process.env.NODE_ENV !== 'production') {
+    configured.push('http://localhost:5173', 'http://localhost:4173');
+  }
+
+  return Array.from(new Set(configured));
+};
+
+const allowedOrigins = parseAllowedOrigins();
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header (curl, Railway health checks, server-to-server)
+      if (!origin) return callback(null, true);
+
+      const normalized = origin.replace(/\/+$/, '');
+      if (allowedOrigins.length === 0 || allowedOrigins.includes(normalized)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS policy blocked origin: ${origin}`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
 app.use(express.json());
 
 // Serve static files for uploaded images
@@ -41,28 +77,42 @@ app.use('/api/products', productRouter);
 app.use('/api/order', orderRouter);
 app.use('/api/payment', paymentRouter);
 
-// Health check route
-app.get('/', (req, res) => {
-  res.status(200).json({
+const getHealthPayload = () => {
+  const dbReady = mongoose.connection.readyState === 1;
+  return {
     message: 'Welcome to AgriConnect API',
-    status: 'Running',
-    timestamp: new Date().toISOString()
-  });
+    status: dbReady ? 'Running' : 'Degraded',
+    database: dbReady ? 'connected' : 'disconnected',
+    environment: process.env.NODE_ENV || 'development',
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  };
+};
+
+// Health check routes
+app.get('/', (req, res) => {
+  res.status(200).json(getHealthPayload());
+});
+
+app.get('/api/health', (req, res) => {
+  const payload = getHealthPayload();
+  const statusCode = payload.database === 'connected' ? 200 : 503;
+  res.status(statusCode).json(payload);
 });
 
 // Global error handler (must be after all routes)
 app.use((err, req, res, next) => {
   console.error('Error:', err.message);
-  
-  const statusCode = err.statusCode || 500;
+
+  const statusCode = err.statusCode || (err.message?.startsWith('CORS') ? 403 : 500);
   const message = err.message || 'Internal Server Error';
-  
+
   res.status(statusCode).json({
     message,
-    ...(process.env.NODE_ENV === 'development' && { 
+    ...(process.env.NODE_ENV === 'development' && {
       stack: err.stack,
-      error: err 
-    })
+      error: err,
+    }),
   });
 });
 
@@ -70,12 +120,17 @@ app.use((err, req, res, next) => {
 app.use((req, res) => {
   res.status(404).json({
     message: 'Route not found',
-    path: req.originalUrl
+    path: req.originalUrl,
   });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`🚀 Server is running on http://localhost:${PORT}`);
-  console.log(`📦 Environment: ${process.env.NODE_ENV || 'development'}`);
-});
+// Connect to MongoDB first, then start listening on 0.0.0.0:$PORT
+const startServer = async () => {
+  await connectDB();
+  app.listen(PORT, HOST, () => {
+    console.log(`🚀 Server is running on http://${HOST}:${PORT}`);
+    console.log(`📦 Environment: ${process.env.NODE_ENV || 'development'}`);
+  });
+};
+
+startServer();
