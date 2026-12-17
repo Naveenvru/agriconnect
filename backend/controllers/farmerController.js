@@ -75,7 +75,7 @@ const updateFarmerProduct = asyncHandler(async (req, res) => {
   const updatedProduct = await FarmerProduct.findOneAndUpdate(
     { _id: productId, farmerId },
     updateData,
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   sendSuccess(res, HTTP_STATUS.OK, MESSAGES.PRODUCT.UPDATED, {
